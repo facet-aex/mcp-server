@@ -4,7 +4,7 @@ import { join } from "node:path";
 import {
   FACET_FEE_SPLIT_ADDRESS,
   FUJI_CHAIN_ID,
-  FUSD_ASSET_ADDRESS,
+  USDC_ASSET_ADDRESS,
   PolicyStore,
   SpendLedger,
   WalletStore,
@@ -76,7 +76,7 @@ function verifiedCatalogFacet(
     pricing: {
       model: "PAY_PER_RUN",
       priceAtomic: "1000",
-      assetAddress: FUSD_ASSET_ADDRESS,
+      assetAddress: USDC_ASSET_ADDRESS,
       chainId: FUJI_CHAIN_ID,
       payTo: PROVIDER_PAY_TO,
     },
@@ -109,12 +109,12 @@ function makeChallengeHeader(overrides?: {
       {
         scheme: "exact",
         network: overrides?.network ?? "eip155:43113",
-        asset: overrides?.asset ?? FUSD_ASSET_ADDRESS,
+        asset: overrides?.asset ?? USDC_ASSET_ADDRESS,
         amount: overrides?.amount ?? "1000",
         payTo: overrides?.payTo ?? FACET_FEE_SPLIT_ADDRESS,
         maxTimeoutSeconds: 60,
         extra: {
-          name: "FACET USD",
+          name: "USD Coin",
           version: "2",
           ...(overrides?.providerPayTo
             ? { providerPayTo: overrides.providerPayTo }
@@ -141,7 +141,7 @@ async function setupRuntime(options?: {
   });
   const fujiClient: FujiRpcClient = {
     getChainId: vi.fn(async () => 43113),
-    readFusdBalance: vi.fn(async () => options?.balanceAtomic ?? 100_000n),
+    readUsdcBalance: vi.fn(async () => options?.balanceAtomic ?? 100_000n),
   };
 
   const facet = verifiedCatalogFacet();
@@ -304,13 +304,13 @@ describe("MCP local-wallet Option B x402 payment guard", () => {
     });
     const fujiClient: FujiRpcClient = {
       getChainId: vi.fn(async () => 43113),
-      readFusdBalance: vi.fn(async () => 100_000n),
+      readUsdcBalance: vi.fn(async () => 100_000n),
     };
     const payPerResultFacet = verifiedCatalogFacet({
       pricing: {
         model: "PAY_PER_RESULT",
         priceAtomic: "500",
-        assetAddress: FUSD_ASSET_ADDRESS,
+        assetAddress: USDC_ASSET_ADDRESS,
         chainId: FUJI_CHAIN_ID,
         payTo: PROVIDER_PAY_TO,
       },
@@ -393,7 +393,7 @@ describe("MCP local-wallet Option B x402 payment guard", () => {
     })) as { payment: { amountAtomic: string; amountFormatted: string } };
 
     expect(out.payment.amountAtomic).toBe("500");
-    expect(out.payment.amountFormatted).toBe("0.000500");
+    expect(out.payment.amountFormatted).toBe("0.0005");
     const entries = await runtime.spendLedger.list();
     expect(entries).toHaveLength(1);
     expect(entries[0]?.status).toBe("SETTLED");
@@ -556,7 +556,7 @@ describe("MCP local-wallet Option B x402 payment guard", () => {
         idempotencyKey: "key-low-bal",
         runtime,
       }),
-    ).rejects.toMatchObject({ code: "INSUFFICIENT_FUSD_BALANCE" });
+    ).rejects.toMatchObject({ code: "INSUFFICIENT_USDC_BALANCE" });
 
     expect(await runtime.spendLedger.list()).toHaveLength(0);
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -888,7 +888,7 @@ function makePricingOptions(): FacetPricingOption[] {
       model: "PAY_PER_RUN",
       priceAtomic: "1000",
       maxAmountAtomic: "1000",
-      assetAddress: FUSD_ASSET_ADDRESS,
+      assetAddress: USDC_ASSET_ADDRESS,
       chainId: FUJI_CHAIN_ID,
       payTo: PROVIDER_PAY_TO,
       isPrimary: true,
@@ -898,7 +898,7 @@ function makePricingOptions(): FacetPricingOption[] {
       priceAtomic: "500",
       maxItemsCap: 10,
       maxAmountAtomic: "5000",
-      assetAddress: FUSD_ASSET_ADDRESS,
+      assetAddress: USDC_ASSET_ADDRESS,
       chainId: FUJI_CHAIN_ID,
       payTo: PROVIDER_PAY_TO,
       isPrimary: false,
@@ -920,17 +920,17 @@ function makeAcceptEntry(options: {
   return {
     scheme: "exact",
     network: options.network ?? "eip155:43113",
-    asset: options.asset ?? FUSD_ASSET_ADDRESS,
+    asset: options.asset ?? USDC_ASSET_ADDRESS,
     amount: options.amount,
     payTo: options.payTo ?? FACET_FEE_SPLIT_ADDRESS,
     maxTimeoutSeconds: 60,
     extra: options.omitPricingExtra
       ? {
-          name: "FACET USD",
+          name: "USD Coin",
           version: "2",
         }
       : {
-          name: "FACET USD",
+          name: "USD Coin",
           version: "2",
           ...(options.pricingModel !== undefined
             ? { pricingModel: options.pricingModel }
@@ -980,7 +980,7 @@ async function setupMultiPricingRuntime(options?: {
   });
   const fujiClient: FujiRpcClient = {
     getChainId: vi.fn(async () => 43113),
-    readFusdBalance: vi.fn(async () => options?.balanceAtomic ?? 100_000n),
+    readUsdcBalance: vi.fn(async () => options?.balanceAtomic ?? 100_000n),
   };
 
   const pricingOptions = makePricingOptions();
@@ -1070,7 +1070,7 @@ describe("MCP multi-pricing, TaskEscrow, verified API, and 502 refund handling",
         model: "PAY_PER_RUN",
         priceAtomic: "10000",
         maxAmountAtomic: "10000",
-        assetAddress: FUSD_ASSET_ADDRESS,
+        assetAddress: USDC_ASSET_ADDRESS,
         chainId: FUJI_CHAIN_ID,
         payTo: PROVIDER_PAY_TO,
         isPrimary: true,
@@ -1080,7 +1080,7 @@ describe("MCP multi-pricing, TaskEscrow, verified API, and 502 refund handling",
           model: "PAY_PER_RUN",
           priceAtomic: "10000",
           maxAmountAtomic: "10000",
-          assetAddress: FUSD_ASSET_ADDRESS,
+          assetAddress: USDC_ASSET_ADDRESS,
           chainId: FUJI_CHAIN_ID,
           payTo: PROVIDER_PAY_TO,
           isPrimary: true,
@@ -1090,7 +1090,7 @@ describe("MCP multi-pricing, TaskEscrow, verified API, and 502 refund handling",
           priceAtomic: "500",
           maxItemsCap: 20,
           maxAmountAtomic: "10000",
-          assetAddress: FUSD_ASSET_ADDRESS,
+          assetAddress: USDC_ASSET_ADDRESS,
           chainId: FUJI_CHAIN_ID,
           payTo: PROVIDER_PAY_TO,
           isPrimary: false,
@@ -1403,11 +1403,11 @@ describe("MCP multi-pricing, TaskEscrow, verified API, and 502 refund handling",
 
     expect(out.payment.pricingModel).toBe("PAY_PER_RESULT");
     expect(out.payment.amountAtomic).toBe("1500");
-    expect(out.payment.amountFormatted).toBe("0.001500");
+    expect(out.payment.amountFormatted).toBe("0.0015");
     expect(out.payment.depositedAmountAtomic).toBe("5000");
-    expect(out.payment.depositedAmountFormatted).toBe("0.005000");
+    expect(out.payment.depositedAmountFormatted).toBe("0.005");
     expect(out.payment.refundAmountAtomic).toBe("3500");
-    expect(out.payment.refundAmountFormatted).toBe("0.003500");
+    expect(out.payment.refundAmountFormatted).toBe("0.0035");
     expect(out.payment.depositTxHash).toBe(depositTx);
     expect(out.payment.depositSnowtraceUrl).toBe(
       `https://testnet.snowtrace.io/tx/${depositTx}`,
@@ -1518,7 +1518,7 @@ describe("MCP multi-pricing, TaskEscrow, verified API, and 502 refund handling",
     };
 
     expect(out.payment.amountAtomic).toBe("0");
-    expect(out.payment.amountFormatted).toBe("0.000000");
+    expect(out.payment.amountFormatted).toBe("0");
     expect(out.payment.depositedAmountAtomic).toBe("5000");
     expect(out.payment.refundAmountAtomic).toBe("5000");
     expect(out.payment.depositSnowtraceUrl).toBe(
@@ -1592,7 +1592,7 @@ describe("MCP multi-pricing, TaskEscrow, verified API, and 502 refund handling",
     ).rejects.toSatisfy((err: unknown) => {
       const e = err as { code?: string; message?: string };
       return (
-        e.code === "INSUFFICIENT_FUSD_BALANCE" &&
+        e.code === "INSUFFICIENT_USDC_BALANCE" &&
         !/\bfuji\b/iu.test(e.message ?? "") &&
         /Avalanche/u.test(e.message ?? "")
       );
@@ -2610,7 +2610,7 @@ describe("MCP multi-pricing, TaskEscrow, verified API, and 502 refund handling",
         model: "PAY_PER_RUN",
         priceAtomic: "1000",
         maxAmountAtomic: "1000",
-        assetAddress: FUSD_ASSET_ADDRESS,
+        assetAddress: USDC_ASSET_ADDRESS,
         chainId: FUJI_CHAIN_ID,
         payTo: PROVIDER_PAY_TO,
         isPrimary: false,
@@ -2620,7 +2620,7 @@ describe("MCP multi-pricing, TaskEscrow, verified API, and 502 refund handling",
         priceAtomic: "500",
         maxItemsCap: 10,
         maxAmountAtomic: "5000",
-        assetAddress: FUSD_ASSET_ADDRESS,
+        assetAddress: USDC_ASSET_ADDRESS,
         chainId: FUJI_CHAIN_ID,
         payTo: PROVIDER_PAY_TO,
         isPrimary: true,
@@ -2931,12 +2931,12 @@ describe("MCP multi-pricing, TaskEscrow, verified API, and 502 refund handling",
               {
                 scheme: "exact",
                 network: "eip155:43113",
-                asset: FUSD_ASSET_ADDRESS,
+                asset: USDC_ASSET_ADDRESS,
                 amount: "5000",
                 payTo: FACET_FEE_SPLIT_ADDRESS,
                 maxTimeoutSeconds: 60,
                 extra: {
-                  name: "FACET USD",
+                  name: "USD Coin",
                   version: "2",
                   authorizationType: "ReceiveWithAuthorization",
                   pricingModel: "PAY_PER_RESULT",
@@ -3008,10 +3008,10 @@ describe("MCP multi-pricing, TaskEscrow, verified API, and 502 refund handling",
     const validReceiveSig = await verifyTypedData({
       address: getAddress(payerAddress),
       domain: {
-        name: "FACET USD",
+        name: "USD Coin",
         version: "2",
         chainId: FUJI_CHAIN_ID,
-        verifyingContract: getAddress(FUSD_ASSET_ADDRESS),
+        verifyingContract: getAddress(USDC_ASSET_ADDRESS),
       },
       types: {
         ReceiveWithAuthorization: [
@@ -3035,5 +3035,118 @@ describe("MCP multi-pricing, TaskEscrow, verified API, and 502 refund handling",
       signature: rawPayload.signature,
     });
     expect(validReceiveSig).toBe(true);
+  });
+
+  it("polls GET /v1/runs/:runId until SUCCEEDED when paid invocation returns 202 async QUEUED/RUNNING status", async () => {
+    const { facet, runtime } = await setupRuntime({ dailyCapAtomic: "5000" });
+    const runId = "019a0000-0000-7000-8000-000000000088";
+    const paymentTx = "0x" + "8".repeat(64);
+    const receiptTx = "0x" + "9".repeat(64);
+    let pollCalls = 0;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes("/v1/catalog/facets/")) {
+          return new Response(JSON.stringify({ facet }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        if (url.endsWith(`/v1/runs/${runId}`)) {
+          pollCalls += 1;
+          if (pollCalls === 1) {
+            return new Response(
+              JSON.stringify({
+                runId,
+                status: "RUNNING",
+                pollAfterMs: 0,
+                provider: PROVIDER,
+                facetName: FACET_NAME,
+                version: VERSION,
+                facetType: "ACTOR",
+                createdAt: "2026-11-29T00:00:00.000Z",
+              }),
+              { status: 200, headers: { "content-type": "application/json" } },
+            );
+          }
+          return new Response(
+            JSON.stringify({
+              runId,
+              status: "SUCCEEDED",
+              provider: PROVIDER,
+              facetName: FACET_NAME,
+              version: VERSION,
+              facetType: "ACTOR",
+              result: [{ ok: true }],
+              dataset: [{ ok: true }],
+              usage: { itemCount: 1, durationMs: 42 },
+              payment: {
+                transaction: paymentTx,
+                network: "eip155:43113",
+                pricingModel: "PAY_PER_RUN",
+                amountAtomic: "1000",
+                providerPayTo: PROVIDER_PAY_TO,
+              },
+              receipt: {
+                inputHash: "0x" + "1".repeat(64),
+                outputHash: "0x" + "2".repeat(64),
+                itemCount: 1,
+                paymentTxHash: paymentTx,
+                receiptTxHash: receiptTx,
+                runnerSignature: "0x" + "3".repeat(130),
+              },
+              createdAt: "2026-11-29T00:00:00.000Z",
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        const headers = new Headers(init?.headers);
+        if (!headers.get("PAYMENT-SIGNATURE")) {
+          return new Response(JSON.stringify({ error: "payment_required" }), {
+            status: 402,
+            headers: { "PAYMENT-REQUIRED": makeChallengeHeader() },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            runId,
+            status: "QUEUED",
+            pollAfterMs: 0,
+            provider: PROVIDER,
+            facetName: FACET_NAME,
+            version: VERSION,
+            facetType: "ACTOR",
+            createdAt: "2026-11-29T00:00:00.000Z",
+          }),
+          { status: 202, headers: { "content-type": "application/json" } },
+        );
+      }),
+    );
+
+    const out = (await invokeWithPayment({
+      controlUrl: PUBLIC_ORIGIN,
+      gatewayUrl: PUBLIC_ORIGIN,
+      provider: PROVIDER,
+      facetName: FACET_NAME,
+      version: VERSION,
+      input: { text: "hello" },
+      idempotencyKey: "key-async-run",
+      runtime,
+    })) as {
+      runId: string;
+      result: unknown;
+      payment: { amountFormatted: string; transaction: string };
+    };
+
+    expect(pollCalls).toBe(2);
+    expect(out.runId).toBe(runId);
+    expect(out.result).toEqual([{ ok: true }]);
+    expect(out.payment.amountFormatted).toBe("0.001");
+    expect(out.payment.transaction).toBe(paymentTx);
+
+    const ledgerEntries = await runtime.spendLedger.list();
+    expect(ledgerEntries[0]?.status).toBe("SETTLED");
   });
 });

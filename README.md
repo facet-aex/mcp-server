@@ -7,7 +7,7 @@
 
 ## Overview
 
-`mcp-server` (published to npm as `@facet-aex/mcp-server`) bridges AI assistants and autonomous agents with the **FACET** marketplace. Running locally over stdio, it discovers published capabilities, enforces local buyer policies, signs x402 `fUSD` authorizations, and returns execution outputs with verifiable on-chain proof.
+`mcp-server` (published to npm as `@facet-aex/mcp-server`) bridges AI assistants and autonomous agents with the **FACET** marketplace. Running locally over stdio, it discovers published capabilities, enforces local buyer policies, signs x402 `USDC` authorizations, and returns execution outputs with verifiable on-chain proof.
 
 ## Role in FACET
 

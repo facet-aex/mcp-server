@@ -5,7 +5,7 @@ import {
   createViemFujiClient,
   defaultPolicyStorePath,
   defaultSpendLedgerPath,
-  formatFusdAtomic,
+  formatUsdcDecimal,
   resolveProfileName,
   type FacetType,
   type FujiRpcClient,
@@ -170,18 +170,18 @@ export function formatSettledInvokeResult(
       network: body.payment?.network ?? "eip155:43113",
       ...(pricingModel ? { pricingModel } : {}),
       amountAtomic,
-      amountFormatted: formatFusdAtomic(BigInt(amountAtomic)),
+      amountFormatted: formatUsdcDecimal(BigInt(amountAtomic)),
       ...(unitPriceAtomic !== undefined
         ? {
             unitPriceAtomic,
-            unitPriceFormatted: formatFusdAtomic(BigInt(unitPriceAtomic)),
+            unitPriceFormatted: formatUsdcDecimal(BigInt(unitPriceAtomic)),
           }
         : {}),
       ...(maxItemsCap !== undefined ? { maxItemsCap } : {}),
       ...(depositedAmountAtomic !== undefined
         ? {
             depositedAmountAtomic,
-            depositedAmountFormatted: formatFusdAtomic(
+            depositedAmountFormatted: formatUsdcDecimal(
               BigInt(depositedAmountAtomic),
             ),
           }
@@ -189,7 +189,9 @@ export function formatSettledInvokeResult(
       ...(refundAmountAtomic !== undefined
         ? {
             refundAmountAtomic,
-            refundAmountFormatted: formatFusdAtomic(BigInt(refundAmountAtomic)),
+            refundAmountFormatted: formatUsdcDecimal(
+              BigInt(refundAmountAtomic),
+            ),
           }
         : {}),
       ...(depositTx
@@ -236,7 +238,7 @@ export function formatPendingInvokeResult(options: {
     facetType: options.facetType,
     idempotencyKey: options.idempotencyKey,
     amountAtomic: options.amountAtomic,
-    amountFormatted: formatFusdAtomic(BigInt(options.amountAtomic)),
+    amountFormatted: formatUsdcDecimal(BigInt(options.amountAtomic)),
     ...(options.escrowExpiresAt
       ? { escrowExpiresAt: options.escrowExpiresAt }
       : {}),
@@ -253,7 +255,7 @@ export function formatPendingInvokeResult(options: {
         : {}),
     },
     note: options.runId
-      ? `Settlement or receipt confirmation is pending. Retry invoke_facet with the same provider, facetName, version, idempotencyKey, and input to reconcile without a second charge. If an escrow hold remains pending past expiry, run \`facet escrow reclaim ${options.runId}\` to recover locked fUSD on Avalanche.`
+      ? `Settlement or receipt confirmation is pending. Retry invoke_facet with the same provider, facetName, version, idempotencyKey, and input to reconcile without a second charge. If an escrow hold remains pending past expiry, run \`facet escrow reclaim ${options.runId}\` to recover locked USDC on Avalanche.`
       : "Settlement or receipt confirmation is pending. Retry invoke_facet with the same provider, facetName, version, idempotencyKey, and input to reconcile without a second charge.",
   };
 }
