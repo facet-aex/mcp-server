@@ -3,6 +3,7 @@ import {
   FacetClient,
   SpendLedgerError,
   SpendPolicyError,
+  formatUsdcLabel,
   getGrantPricingOptions,
   isValidFacetName,
   isValidPricingModel,
@@ -123,7 +124,7 @@ const NON_NEGATIVE_ATOMIC_REGEX = /^(?:0|[1-9][0-9]*)$/u;
 export type McpPaymentErrorCode =
   | "PAYMENT_CHALLENGE_MISSING"
   | "PAYMENT_CHALLENGE_NOT_ALLOWED"
-  | "INSUFFICIENT_FUSD_BALANCE"
+  | "INSUFFICIENT_USDC_BALANCE"
   | "FACET_CATALOG_MISMATCH"
   | "IDEMPOTENCY_CONFLICT"
   | "GATEWAY_REQUEST_FAILED"
@@ -210,7 +211,7 @@ function isFacetExactOption(option: PaymentRequirements | undefined): boolean {
   return Boolean(
     option &&
     option.scheme === "exact" &&
-    option.extra?.name === "FACET USD" &&
+    option.extra?.name === "USD Coin" &&
     option.extra?.version === "2",
   );
 }
@@ -739,6 +740,125 @@ async function confirmAndFormatSettled(params: {
   });
 }
 
+const MAX_ASYNC_RUN_POLLS = 60;
+
+async function handleAccepted202Response(params: {
+  body: Record<string, unknown>;
+  runtime: LocalBuyerRuntime;
+  gatewayUrl: string;
+  runKey: string;
+  grant: SpendPolicyGrant;
+  provider: string;
+  facetName: string;
+  version: string;
+  idempotencyKey: string;
+  payerAddress: string;
+  selectedPricingModel: PricingModel;
+  selectedUnitPriceAtomic: string;
+  selectedMaxItemsCap: number | undefined;
+  amountAtomic: string;
+  shouldConfirmLedger: boolean;
+}): Promise<unknown> {
+  const { body, gatewayUrl, runKey, runtime } = params;
+  const runId = typeof body.runId === "string" ? body.runId : undefined;
+  const runStatus = typeof body.status === "string" ? body.status : undefined;
+
+  if (runId && (runStatus === "QUEUED" || runStatus === "RUNNING")) {
+    let delayMs =
+      typeof body.pollAfterMs === "number" && body.pollAfterMs >= 0
+        ? body.pollAfterMs
+        : 2000;
+
+    for (let poll = 0; poll < MAX_ASYNC_RUN_POLLS; poll += 1) {
+      if (delayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+      const runUrl = new URL(
+        `/v1/runs/${encodeURIComponent(runId)}`,
+        gatewayUrl,
+      );
+      const statusRes = await fetch(runUrl, {
+        headers: { accept: "application/json" },
+      });
+      const statusBody = (await statusRes.json().catch(() => ({}))) as Record<
+        string,
+        unknown
+      >;
+      const nextStatus =
+        typeof statusBody.status === "string" ? statusBody.status : undefined;
+
+      if (nextStatus === "QUEUED" || nextStatus === "RUNNING") {
+        delayMs =
+          typeof statusBody.pollAfterMs === "number" &&
+          statusBody.pollAfterMs >= 0
+            ? statusBody.pollAfterMs
+            : delayMs;
+        continue;
+      }
+
+      if (nextStatus === "SUCCEEDED") {
+        return confirmAndFormatSettled({
+          runtime,
+          runKey,
+          settled: statusBody as unknown as GatewayPaidResponse,
+          grant: params.grant,
+          provider: params.provider,
+          facetName: params.facetName,
+          version: params.version,
+          idempotencyKey: params.idempotencyKey,
+          payerAddress: params.payerAddress,
+          selectedPricingModel: params.selectedPricingModel,
+          selectedUnitPriceAtomic: params.selectedUnitPriceAtomic,
+          selectedMaxItemsCap: params.selectedMaxItemsCap,
+          amountAtomic: params.amountAtomic,
+          shouldConfirmLedger: params.shouldConfirmLedger,
+        });
+      }
+
+      await releaseRefundIfConfirmed(runtime, runKey, 502, statusBody);
+      if (statusRes.status >= 400 || nextStatus) {
+        throw new McpPaymentError(
+          "GATEWAY_REQUEST_FAILED",
+          redactSecrets(
+            `Async run ${runId} ended with ${nextStatus ?? statusRes.status}: ${JSON.stringify(statusBody)}`,
+          ),
+        );
+      }
+    }
+
+    return formatPendingInvokeResult({
+      runId,
+      provider: params.provider,
+      facetName: params.facetName,
+      facetDisplayName: params.grant.facetDisplayName,
+      version: params.version,
+      facetType: params.grant.facetType,
+      idempotencyKey: params.idempotencyKey,
+      amountAtomic: params.amountAtomic,
+      paymentStatus: "execution_pending",
+    });
+  }
+
+  const paymentObj = body.payment as
+    | { status?: string; transaction?: string; escrowExpiresAt?: string }
+    | undefined;
+  return formatPendingInvokeResult({
+    ...(runId ? { runId } : {}),
+    provider: params.provider,
+    facetName: params.facetName,
+    facetDisplayName: params.grant.facetDisplayName,
+    version: params.version,
+    facetType: params.grant.facetType,
+    idempotencyKey: params.idempotencyKey,
+    amountAtomic: params.amountAtomic,
+    paymentStatus: paymentObj?.status ?? "settlement_pending",
+    ...(paymentObj?.transaction ? { transaction: paymentObj.transaction } : {}),
+    ...(typeof paymentObj?.escrowExpiresAt === "string"
+      ? { escrowExpiresAt: paymentObj.escrowExpiresAt }
+      : {}),
+  });
+}
+
 export interface InvokeWithPaymentOptions {
   controlUrl: string;
   gatewayUrl: string;
@@ -918,26 +1038,23 @@ export async function invokeWithPayment(
         pinnedOptions.find((opt) => opt.model === effectiveModel) ??
         preflightOption;
       if (first.status === 202) {
-        const paymentObj = result.payment as
-          | { status?: string; transaction?: string; escrowExpiresAt?: string }
-          | undefined;
-        return formatPendingInvokeResult({
-          ...(typeof result.runId === "string" ? { runId: result.runId } : {}),
+        return handleAccepted202Response({
+          body: result,
+          runtime,
+          gatewayUrl,
+          runKey,
+          grant,
           provider,
           facetName,
-          facetDisplayName: grant.facetDisplayName,
           version,
-          facetType: grant.facetType,
           idempotencyKey,
+          payerAddress,
+          selectedPricingModel: effectiveModel,
+          selectedUnitPriceAtomic: effectiveOption.priceAtomic,
+          selectedMaxItemsCap: effectiveOption.maxItemsCap,
           amountAtomic:
             existingEntry?.amountAtomic ?? effectiveOption.maxAmountAtomic,
-          paymentStatus: paymentObj?.status ?? "settlement_pending",
-          ...(paymentObj?.transaction
-            ? { transaction: paymentObj.transaction }
-            : {}),
-          ...(typeof paymentObj?.escrowExpiresAt === "string"
-            ? { escrowExpiresAt: paymentObj.escrowExpiresAt }
-            : {}),
+          shouldConfirmLedger: existingEntry?.status === "PENDING",
         });
       }
       if (!first.ok) {
@@ -1005,8 +1122,8 @@ export async function invokeWithPayment(
       });
       if (BigInt(walletStatus.balanceAtomic) < BigInt(amountAtomic)) {
         throw new McpPaymentError(
-          "INSUFFICIENT_FUSD_BALANCE",
-          `Insufficient Avalanche fUSD balance (${walletStatus.balanceAtomic} atomic) for required ${amountAtomic} atomic payment.`,
+          "INSUFFICIENT_USDC_BALANCE",
+          `Insufficient Avalanche USDC balance (${formatUsdcLabel(BigInt(walletStatus.balanceAtomic))}) for required ${formatUsdcLabel(BigInt(amountAtomic))} payment.`,
         );
       }
     }
@@ -1104,25 +1221,22 @@ export async function invokeWithPayment(
   >;
 
   if (paid.status === 202) {
-    const paymentObj = paidBody.payment as
-      | { status?: string; transaction?: string; escrowExpiresAt?: string }
-      | undefined;
-    return formatPendingInvokeResult({
-      ...(typeof paidBody.runId === "string" ? { runId: paidBody.runId } : {}),
+    return handleAccepted202Response({
+      body: paidBody,
+      runtime,
+      gatewayUrl,
+      runKey,
+      grant,
       provider,
       facetName,
-      facetDisplayName: grant.facetDisplayName,
       version,
-      facetType: grant.facetType,
       idempotencyKey,
+      payerAddress,
+      selectedPricingModel,
+      selectedUnitPriceAtomic,
+      selectedMaxItemsCap,
       amountAtomic,
-      paymentStatus: paymentObj?.status ?? "settlement_pending",
-      ...(paymentObj?.transaction
-        ? { transaction: paymentObj.transaction }
-        : {}),
-      ...(typeof paymentObj?.escrowExpiresAt === "string"
-        ? { escrowExpiresAt: paymentObj.escrowExpiresAt }
-        : {}),
+      shouldConfirmLedger: true,
     });
   }
 

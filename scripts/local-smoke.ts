@@ -5,9 +5,9 @@ import { join } from "node:path";
 import {
   FACET_FEE_SPLIT_ADDRESS,
   FUJI_CHAIN_ID,
-  FUSD_ASSET_ADDRESS,
   PolicyStore,
   SpendLedger,
+  USDC_ASSET_ADDRESS,
   WalletStore,
   snowtraceTxUrl,
   type CredentialBackend,
@@ -44,7 +44,7 @@ const facet: PublicFacetRecord = {
   pricing: {
     model: "PAY_PER_RUN",
     priceAtomic: "1000",
-    assetAddress: FUSD_ASSET_ADDRESS,
+    assetAddress: USDC_ASSET_ADDRESS,
     chainId: FUJI_CHAIN_ID,
     payTo: providerPayTo,
   },
@@ -87,12 +87,12 @@ const httpServer = createServer(async (request, response) => {
           {
             scheme: "exact",
             network: "eip155:43113",
-            asset: FUSD_ASSET_ADDRESS,
+            asset: USDC_ASSET_ADDRESS,
             amount: "1000",
             payTo: FACET_FEE_SPLIT_ADDRESS,
             maxTimeoutSeconds: 60,
             extra: {
-              name: "FACET USD",
+              name: "USD Coin",
               version: "2",
             },
           },
@@ -169,7 +169,7 @@ const fujiClient: FujiRpcClient = {
   async getChainId() {
     return FUJI_CHAIN_ID;
   },
-  async readFusdBalance() {
+  async readUsdcBalance() {
     return 50_000n;
   },
 };
